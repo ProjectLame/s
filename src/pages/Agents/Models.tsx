@@ -504,6 +504,7 @@ export default function SettingModels() {
     { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
     { id: 'claude-opus-4-6', name: 'Claude Opus 4.6' },
     { id: 'minimax_m2_5', name: 'Minimax M2.5' },
+    { id: 'minimax_m2_7', name: 'Minimax M2.7' },
   ];
 
   const handleVerify = async (idx: number) => {
@@ -1298,6 +1299,9 @@ export default function SettingModels() {
                   </SelectItem>
                   <SelectItem value="minimax_m2_5">
                     {t('setting.minimax-m2-5-name')}
+                  </SelectItem>
+                  <SelectItem value="minimax_m2_7">
+                    {t('setting.minimax-m2-7-name')}
                   </SelectItem>
                 </SelectContent>
               </Select>

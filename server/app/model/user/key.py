@@ -28,6 +28,7 @@ class ModelType(StrEnum):
     gpt5_4 = "gpt-5.4"
     gemini_3_pro = "gemini-3-pro-preview"
     minimax_m2_5 = "minimax_m2_5"
+    minimax_m2_7 = "minimax_m2_7"
 
 
 class KeyStatus(IntEnum):
