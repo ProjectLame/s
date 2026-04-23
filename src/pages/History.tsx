@@ -12,16 +12,11 @@
 // limitations under the License.
 // ========= Copyright 2025-2026 @ Eigent.ai All Rights Reserved. =========
 
-import { Bot } from '@/components/animate-ui/icons/bot';
-import { Compass } from '@/components/animate-ui/icons/compass';
-import { Hammer } from '@/components/animate-ui/icons/hammer';
-import { Radio } from '@/components/animate-ui/icons/radio';
-import { Settings } from '@/components/animate-ui/icons/settings';
-import { Sparkle } from '@/components/animate-ui/icons/sparkle';
 import {
-  MenuToggleGroup,
-  MenuToggleItem,
-} from '@/components/MenuButton/MenuButton';
+  HistoryTabsNav,
+  isHistoryTabId,
+  type HistoryTabId,
+} from '@/components/Dashboard/HistoryTabsNav';
 import AlertDialog from '@/components/ui/alertDialog';
 import { Button } from '@/components/ui/button';
 import WordCarousel from '@/components/ui/WordCarousel';
@@ -29,6 +24,7 @@ import useChatStoreAdapter from '@/hooks/useChatStoreAdapter';
 import Project from '@/pages/Projects/Project';
 import Setting from '@/pages/Setting';
 import { useAuthStore } from '@/store/authStore';
+import { usePageTabStore } from '@/store/pageTabStore';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -38,18 +34,7 @@ import Browser from './Browser';
 import Channels from './Channels';
 import Connectors from './Connectors';
 
-const VALID_TABS = [
-  'projects',
-  'agents',
-  'channels',
-  'connectors',
-  'browser',
-  'settings',
-] as const;
-
-type TabType = (typeof VALID_TABS)[number];
-
-const TAB_ALIASES: Record<string, TabType> = {
+const TAB_ALIASES: Record<string, HistoryTabId> = {
   mcp_tools: 'connectors',
 };
 
@@ -58,6 +43,7 @@ export default function Home() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { chatStore, projectStore } = useChatStoreAdapter();
+  const setActiveWorkspaceTab = usePageTabStore((s) => s.setActiveWorkspaceTab);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const { username, email } = useAuthStore();
@@ -68,11 +54,11 @@ export default function Home() {
     const tabFromUrl = searchParams.get('tab');
     if (tabFromUrl) {
       const normalizedTab = TAB_ALIASES[tabFromUrl] ?? tabFromUrl;
-      if (VALID_TABS.includes(normalizedTab as TabType)) {
-        return normalizedTab as TabType;
+      if (isHistoryTabId(normalizedTab)) {
+        return normalizedTab;
       }
     }
-    return 'projects' as TabType;
+    return 'projects' as HistoryTabId;
   }, [searchParams]);
 
   const handleTabChange = (value: string) => {
@@ -96,6 +82,15 @@ export default function Home() {
 
   const welcomeName = formatWelcomeName(displayName);
 
+  /** User's local time: morning 5–12, afternoon 12–17, evening/night otherwise */
+  const hour = new Date().getHours();
+  const timeGreetingKey =
+    hour >= 5 && hour < 12
+      ? 'layout.greeting-morning'
+      : hour >= 12 && hour < 17
+        ? 'layout.greeting-afternoon'
+        : 'layout.greeting-evening';
+
   const confirmDelete = () => {
     setDeleteModalOpen(false);
   };
@@ -104,6 +99,7 @@ export default function Home() {
   const createChat = () => {
     //Handles refocusing id & non duplicate logic internally
     projectStore?.createProject('new project');
+    setActiveWorkspaceTab('workforce');
     navigate('/');
   };
 
@@ -114,7 +110,7 @@ export default function Home() {
   return (
     <div
       ref={scrollContainerRef}
-      className="scrollbar-hide mx-auto h-full overflow-y-auto"
+      className="scrollbar-hide bg-ds-bg-neutral-subtle-default mx-auto h-full overflow-y-auto"
     >
       {/* alert dialog */}
       <AlertDialog
@@ -127,97 +123,53 @@ export default function Home() {
         cancelText={t('layout.cancel')}
       />
       {/* welcome text */}
-      <div className="flex w-full flex-row bg-gradient-to-b from-surface-primary to-surface-primary px-20 pt-16">
-        <WordCarousel
-          words={[`${t('layout.welcome')}, ${welcomeName} !`]}
-          className="text-heading-xl font-bold tracking-tight"
-          rotateIntervalMs={100}
-          sweepDurationMs={2000}
-          sweepOnce
-          gradient={`linear-gradient(in oklch 90deg,
-							#f9f8f6 0%, var(--colors-blue-300) 30%,
-							var(--colors-emerald-default) 50%,
-							var(--colors-green-500) 70%,
-							var(--colors-orange-300) 100%)`}
-          ariaLabel="rotating headline"
-        />
+      <div className="from-ds-bg-neutral-default-default to-ds-bg-neutral-default-default px-16 pt-16 flex w-full flex-row bg-gradient-to-b">
+        <p className="m-0 gap-2 inline-flex flex-wrap items-baseline">
+          <WordCarousel
+            words={[t(timeGreetingKey)]}
+            className="history-welcome-headline text-heading-xl font-bold tracking-tight not-italic"
+            rotateIntervalMs={100}
+            sweepDurationMs={2000}
+            sweepOnce
+            gradient="linear-gradient(90deg, var(--ds-text-brand-subtle-default) 0%, var(--ds-text-brand-muted-default) 100%)"
+          />
+          <span className="history-welcome-headline text-heading-xl font-bold tracking-tight text-ds-text-brand-default-default italic">
+            {`, ${welcomeName} !`}
+          </span>
+        </p>
       </div>
       {/* Navbar */}
       {/* -top-px avoids a visible hairline: at top-0 subpixel rounding can leave a gap; */}
       <div
-        className={`sticky -top-px z-20 flex flex-col items-center justify-between border-x-0 border-t-0 border-solid border-border-disabled bg-bg-page-default px-20 pb-4 pt-10`}
+        className={`border-ds-border-neutral-subtle-disabled bg-ds-bg-neutral-default-default px-16 pt-10 sticky -top-px z-20 flex flex-col items-center justify-between border-x-0 border-t-0 border-b-1 border-solid`}
       >
         <div className="mx-auto flex w-full flex-row items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MenuToggleGroup
-              type="single"
-              value={activeTab}
-              orientation="horizontal"
-              onValueChange={handleTabChange}
-              className="gap-3"
-            >
-              <MenuToggleItem
-                size="xs"
-                value="projects"
-                iconAnimateOnHover="wiggle"
-                icon={<Sparkle />}
-              >
-                {t('layout.projects')}
-              </MenuToggleItem>
-              <MenuToggleItem
-                size="xs"
-                value="agents"
-                iconAnimateOnHover="default"
-                icon={<Bot className="h-4 w-4" />}
-              >
-                {t('layout.agents')}
-              </MenuToggleItem>
-              <MenuToggleItem
-                size="xs"
-                value="channels"
-                iconAnimateOnHover="default"
-                icon={<Radio className="h-4 w-4" />}
-              >
-                {t('layout.channels')}
-              </MenuToggleItem>
-              <MenuToggleItem
-                size="xs"
-                value="connectors"
-                iconAnimateOnHover="default"
-                icon={<Hammer />}
-              >
-                {t('layout.connectors')}
-              </MenuToggleItem>
-              <MenuToggleItem
-                size="xs"
-                value="browser"
-                iconAnimateOnHover="default"
-                icon={<Compass className="h-4 w-4" />}
-              >
-                {t('layout.browser')}
-              </MenuToggleItem>
-              <MenuToggleItem
-                size="xs"
-                value="settings"
-                iconAnimateOnHover="default"
-                icon={<Settings />}
-              >
-                {t('layout.settings')}
-              </MenuToggleItem>
-            </MenuToggleGroup>
+          <div className="gap-2 flex items-center">
+            <HistoryTabsNav activeTab={activeTab} onChange={handleTabChange} />
           </div>
-          <Button variant="primary" size="sm" onClick={createChat}>
-            <Plus />
+          <Button
+            variant="primary"
+            tone="default"
+            buttonRadius="full"
+            size="sm"
+            onClick={createChat}
+            className="mb-2"
+          >
+            <Plus className="h-4 w-4 shrink-0" />
             {t('layout.new-project')}
           </Button>
         </div>
       </div>
-      {activeTab === 'projects' && <Project />}
-      {activeTab === 'agents' && <Agents />}
-      {activeTab === 'channels' && <Channels />}
-      {activeTab === 'connectors' && <Connectors />}
-      {activeTab === 'browser' && <Browser />}
-      {activeTab === 'settings' && <Setting />}
+      <div className="m-auto flex h-auto w-full max-w-[1020px] flex-1 flex-col">
+        <div className="px-6 flex h-auto min-h-[calc(100vh-80px)] w-full">
+          {activeTab === 'projects' && <Project />}
+          {activeTab === 'agents' && <Agents />}
+          {activeTab === 'channels' && <Channels />}
+          {activeTab === 'connectors' && <Connectors />}
+          {activeTab === 'browser' && <Browser />}
+          {activeTab === 'settings' && <Setting />}
+        </div>
+      </div>
     </div>
   );
 }

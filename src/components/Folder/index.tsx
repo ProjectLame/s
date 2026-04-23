@@ -12,30 +12,51 @@
 // limitations under the License.
 // ========= Copyright 2025-2026 @ Eigent.ai All Rights Reserved. =========
 
+import cursorIcon from '@/assets/icon/cursor.svg';
+import vsCodeIcon from '@/assets/icon/vs-code.svg';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { LucideIcon } from 'lucide-react';
 import {
   ChevronDown,
   ChevronRight,
-  ChevronsLeft,
   CodeXml,
   Download,
+  File,
+  FileArchive,
+  FileCode,
+  FileJson,
   FileText,
   Folder as FolderIcon,
+  FolderOpen,
+  Image,
+  Music,
   Search,
   SquareTerminal,
+  Table2,
+  Video,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  createElement,
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import FolderComponent from './FolderComponent';
 
 import { proxyFetchGet } from '@/api/http';
 import { MarkDown } from '@/components/ChatBox/MessageItem/MarkDown';
 import useChatStoreAdapter from '@/hooks/useChatStoreAdapter';
+import { createHost, useHost } from '@/host';
 import {
   deferInlineScriptsUntilLoad,
   injectFontStyles,
@@ -46,9 +67,132 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ZoomControls } from './ZoomControls';
 
-const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
-const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'flac', 'aac', 'm4a', 'wma'];
-const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'wmv'];
+const IMAGE_EXTENSIONS = [
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'bmp',
+  'webp',
+  'svg',
+  'ico',
+  'heic',
+  'avif',
+];
+const AUDIO_EXTENSIONS = [
+  'mp3',
+  'wav',
+  'ogg',
+  'flac',
+  'aac',
+  'm4a',
+  'wma',
+  'opus',
+  'm4b',
+  'aiff',
+  'alac',
+];
+const VIDEO_EXTENSIONS = [
+  'mp4',
+  'webm',
+  'mov',
+  'avi',
+  'mkv',
+  'flv',
+  'wmv',
+  'm4v',
+  'mpg',
+  'mpeg',
+  '3gp',
+  'ogv',
+];
+
+const ARCHIVE_EXTENSIONS = [
+  'zip',
+  'rar',
+  '7z',
+  'tar',
+  'gz',
+  'bz2',
+  'xz',
+  'tgz',
+  'lz4',
+  'zst',
+];
+
+const CODE_EXTENSIONS = [
+  'js',
+  'mjs',
+  'cjs',
+  'ts',
+  'tsx',
+  'jsx',
+  'py',
+  'java',
+  'go',
+  'rs',
+  'cpp',
+  'cc',
+  'cxx',
+  'c',
+  'h',
+  'hpp',
+  'cs',
+  'php',
+  'rb',
+  'swift',
+  'kt',
+  'kts',
+  'sql',
+  'vue',
+  'svelte',
+  'wasm',
+  'ps1',
+  'bat',
+  'cmd',
+  'gradle',
+  'cmake',
+  'make',
+  'dockerfile',
+];
+
+const MARKUP_STYLE_EXTENSIONS = [
+  'html',
+  'htm',
+  'xml',
+  'css',
+  'scss',
+  'sass',
+  'less',
+  'yaml',
+  'yml',
+];
+
+/** Office / binary documents — use generic {@link File} icon */
+const DOCUMENT_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'odt',
+  'ppt',
+  'pptx',
+  'odp',
+  'key',
+  'pages',
+  'rtf',
+];
+
+const PLAIN_TEXT_EXTENSIONS = [
+  'txt',
+  'md',
+  'markdown',
+  'log',
+  'rst',
+  'adoc',
+  'tex',
+];
+
+const SPREADSHEET_EXTENSIONS = ['xls', 'xlsx', 'csv', 'ods', 'tsv'];
 
 type FileTypeTarget = {
   name?: string;
@@ -98,6 +242,12 @@ function getFileType(file: FileTypeTarget) {
   return extFromNameOrPath;
 }
 
+function workingFolderBasename(path: string) {
+  const normalized = path.replace(/\\/g, '/').replace(/\/$/, '');
+  const parts = normalized.split('/').filter(Boolean);
+  return parts[parts.length - 1] || normalized;
+}
+
 function isImageFile(file: FileTypeTarget) {
   return IMAGE_EXTENSIONS.includes(getFileType(file));
 }
@@ -106,6 +256,37 @@ function isAudioFile(file: FileTypeTarget) {
 }
 function isVideoFile(file: FileTypeTarget) {
   return VIDEO_EXTENSIONS.includes(getFileType(file));
+}
+
+function isArchiveFile(file: FileTypeTarget) {
+  return ARCHIVE_EXTENSIONS.includes(getFileType(file));
+}
+
+function isCodeLikeFile(file: FileTypeTarget) {
+  const ext = getFileType(file);
+  if (!ext) return false;
+  if (CODE_EXTENSIONS.includes(ext)) return true;
+  if (MARKUP_STYLE_EXTENSIONS.includes(ext)) return true;
+  return false;
+}
+
+/** Leading icon for file tree leaves (when no custom `icon` on the node). */
+function getLeafFileTreeIcon(file: FileTypeTarget): LucideIcon {
+  if (isImageFile(file)) return Image;
+  if (isVideoFile(file)) return Video;
+  if (isAudioFile(file)) return Music;
+  if (isArchiveFile(file)) return FileArchive;
+
+  const ext = getFileType(file);
+  if (!ext) return File;
+
+  if (ext === 'json' || ext === 'jsonl' || ext === 'jsonc') return FileJson;
+  if (isCodeLikeFile(file)) return FileCode;
+  if (SPREADSHEET_EXTENSIONS.includes(ext)) return Table2;
+  if (DOCUMENT_EXTENSIONS.includes(ext)) return File;
+  if (PLAIN_TEXT_EXTENSIONS.includes(ext)) return FileText;
+
+  return File;
 }
 
 // Type definitions
@@ -119,6 +300,57 @@ interface FileTreeNode {
   isRemote?: boolean;
 }
 
+function filterFileTree(node: FileTreeNode, query: string): FileTreeNode {
+  const q = query.trim().toLowerCase();
+  if (!q || !node.children?.length) {
+    return node;
+  }
+  const filteredChildren: FileTreeNode[] = [];
+  for (const child of node.children) {
+    if (child.isFolder) {
+      const filtered = filterFileTree(child, query);
+      if (filtered.children?.length) {
+        filteredChildren.push(filtered);
+      }
+    } else if (child.name.toLowerCase().includes(q)) {
+      filteredChildren.push(child);
+    }
+  }
+  return { ...node, children: filteredChildren };
+}
+
+/** Keep folder hierarchy; only include file leaves whose `path` is in the set. */
+function filterTreeToAllowedLeafPaths(
+  node: FileTreeNode,
+  allowedLeafPaths: Set<string>
+): FileTreeNode | null {
+  if (!node.children?.length) return null;
+  const children: FileTreeNode[] = [];
+  for (const child of node.children) {
+    if (child.isFolder) {
+      const nested = filterTreeToAllowedLeafPaths(child, allowedLeafPaths);
+      if (nested?.children?.length) {
+        children.push(nested);
+      }
+    } else if (allowedLeafPaths.has(child.path)) {
+      children.push(child);
+    }
+  }
+  if (!children.length) return null;
+  return { ...node, children };
+}
+
+function pathsFromFileList(res: unknown[] | null): Set<string> {
+  const s = new Set<string>();
+  for (const item of res || []) {
+    const p = (item as { path?: string; url?: string })?.path;
+    const u = (item as { url?: string })?.url;
+    if (p) s.add(p);
+    else if (u) s.add(u);
+  }
+  return s;
+}
+
 interface FileInfo {
   name: string;
   path: string;
@@ -128,6 +360,19 @@ interface FileInfo {
   content?: string;
   relativePath?: string;
   isRemote?: boolean;
+}
+
+/** Breadcrumb: project root label → parent folders (from `relativePath`) → file name. */
+function getFileBreadcrumbSegments(
+  file: FileInfo,
+  options: { projectRootLabel: string; remoteRootLabel: string }
+): string[] {
+  if (file.isRemote) {
+    return [options.remoteRootLabel, file.name];
+  }
+  const rel = (file.relativePath || '').replace(/\\/g, '/').trim();
+  const folders = rel ? rel.split('/').filter(Boolean) : [];
+  return [options.projectRootLabel, ...folders, file.name];
 }
 
 // FileTree component to render nested file structure
@@ -153,9 +398,12 @@ export const FileTree: React.FC<FileTreeProps> = ({
   if (!node.children || node.children.length === 0) return null;
 
   return (
-    <div className={level > 0 ? 'ml-4' : ''}>
+    <div className="min-w-0">
       {node.children.map((child) => {
         const isExpanded = expandedFolders.has(child.path);
+        const hasNested = Boolean(
+          child.isFolder && isExpanded && child.children?.length
+        );
         const fileInfo: FileInfo = {
           name: child.name,
           path: child.path,
@@ -165,9 +413,17 @@ export const FileTree: React.FC<FileTreeProps> = ({
           isRemote: child.isRemote,
         };
 
+        const isRowSelected = selectedFile?.path === child.path;
+        const rowIconClass = `size-4 shrink-0 ${
+          isRowSelected
+            ? 'text-ds-icon-neutral-default-default'
+            : 'text-ds-icon-neutral-muted-default'
+        }`;
+
         return (
-          <div key={child.path}>
+          <div key={child.path} className="min-w-0">
             <button
+              type="button"
               onClick={() => {
                 if (child.isFolder) {
                   onToggleFolder(child.path);
@@ -175,55 +431,50 @@ export const FileTree: React.FC<FileTreeProps> = ({
                   onSelectFile(fileInfo);
                 }
               }}
-              className={`text-primary flex w-full items-center justify-start gap-2 rounded-xl bg-fill-fill-transparent p-2 text-left text-sm backdrop-blur-lg transition-colors hover:bg-fill-fill-transparent-active ${
-                selectedFile?.path === child.path
-                  ? 'bg-fill-fill-transparent-active'
-                  : ''
+              className={`rounded-lg px-2 py-1.5 min-w-0 gap-2 mb-1 hover:bg-ds-bg-neutral-subtle-hover flex w-full flex-row items-center justify-start text-left transition-colors ${
+                isRowSelected
+                  ? 'bg-ds-bg-neutral-default-default text-ds-text-neutral-default-default'
+                  : 'text-ds-text-neutral-muted-default bg-transparent'
               }`}
             >
               {child.isFolder ? (
-                <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
+                <span className="w-4 inline-flex shrink-0 items-center justify-start">
                   {isExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className={rowIconClass} />
                   ) : (
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className={rowIconClass} />
                   )}
                 </span>
               ) : (
-                <span
-                  className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
-                  aria-hidden
-                />
+                createElement(
+                  child.icon ??
+                    getLeafFileTreeIcon({
+                      name: child.name,
+                      path: child.path,
+                      type: child.type,
+                    }),
+                  { className: rowIconClass }
+                )
               )}
 
-              {child.isFolder ? (
-                <FolderIcon className="h-5 w-5 flex-shrink-0 text-yellow-600" />
-              ) : child.icon ? (
-                <child.icon className="h-5 w-5 flex-shrink-0" />
-              ) : (
-                <FileText className="h-5 w-5 flex-shrink-0" />
-              )}
-
-              <span
-                className={`truncate text-[13px] leading-5 ${
-                  child.isFolder ? 'font-semibold' : 'font-medium'
-                }`}
-              >
+              <span className="min-w-0 text-body-sm font-medium leading-normal flex-1 truncate text-left">
                 {child.name}
               </span>
             </button>
 
-            {child.isFolder && isExpanded && child.children && (
-              <FileTree
-                node={child}
-                level={level + 1}
-                selectedFile={selectedFile}
-                expandedFolders={expandedFolders}
-                onToggleFolder={onToggleFolder}
-                onSelectFile={onSelectFile}
-                isShowSourceCode={isShowSourceCode}
-              />
-            )}
+            {hasNested ? (
+              <div className="border-ds-border-neutral-subtle-default ml-2 pl-2.5 border-l border-solid">
+                <FileTree
+                  node={child}
+                  level={level + 1}
+                  selectedFile={selectedFile}
+                  expandedFolders={expandedFolders}
+                  onToggleFolder={onToggleFolder}
+                  onSelectFile={onSelectFile}
+                  isShowSourceCode={isShowSourceCode}
+                />
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -231,17 +482,23 @@ export const FileTree: React.FC<FileTreeProps> = ({
   );
 };
 
+type DownloadFileResult =
+  | { success: true; path: string }
+  | { success: false; error: string };
+
 function downloadByBrowser(url: string) {
-  window.ipcRenderer
+  const { ipcRenderer: ipc } = createHost();
+  if (!ipc) return;
+  ipc
     .invoke('download-file', url)
-    .then((result) => {
+    .then((result: DownloadFileResult) => {
       if (result.success) {
         console.log('download-file success:', result.path);
       } else {
         console.error('download-file error:', result.error);
       }
     })
-    .catch((error) => {
+    .catch((error: unknown) => {
       console.error('download-file error:', error);
     });
 }
@@ -250,11 +507,17 @@ export default function Folder({ data: _data }: { data?: Agent }) {
   //Get Chatstore for the active project's task
   const { chatStore, projectStore } = useChatStoreAdapter();
   const authStore = useAuthStore();
+  const host = useHost();
+  const ipcRenderer = host?.ipcRenderer;
+  const electronAPI = host?.electronAPI;
   const { t } = useTranslation();
   const [selectedFile, setSelectedFile] = useState<FileInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [isShowSourceCode, setIsShowSourceCode] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [fileSearchQuery, setFileSearchQuery] = useState('');
+  const [workingFolderPath, setWorkingFolderPath] = useState<string | null>(
+    null
+  );
   const [fileTree, setFileTree] = useState<FileTreeNode>({
     name: 'root',
     path: '',
@@ -276,6 +539,41 @@ export default function Folder({ data: _data }: { data?: Agent }) {
     },
   ]);
   const hasFetchedRemote = useRef(false);
+  const priorFilePathsSnapshotRef = useRef<Set<string>>(new Set());
+  const [fileTreeScope, setFileTreeScope] = useState<'all' | 'new'>('all');
+  const [newFilePathsAccumulated, setNewFilePathsAccumulated] = useState<
+    Set<string>
+  >(() => new Set());
+  const [isFileSidebarOpen, setIsFileSidebarOpen] = useState(true);
+
+  const filteredFileTree = useMemo(
+    () => filterFileTree(fileTree, fileSearchQuery),
+    [fileTree, fileSearchQuery]
+  );
+
+  const sidebarFileTree = useMemo(() => {
+    if (fileTreeScope === 'all') return filteredFileTree;
+    if (newFilePathsAccumulated.size === 0) {
+      return {
+        name: 'root',
+        path: '',
+        children: [],
+        isFolder: true,
+      } satisfies FileTreeNode;
+    }
+    const filtered = filterTreeToAllowedLeafPaths(
+      filteredFileTree,
+      newFilePathsAccumulated
+    );
+    return (
+      filtered ?? {
+        name: 'root',
+        path: '',
+        children: [],
+        isFolder: true,
+      }
+    );
+  }, [filteredFileTree, fileTreeScope, newFilePathsAccumulated]);
 
   const selectedFileChange = (file: FileInfo, isShowSourceCode?: boolean) => {
     if (file.type === 'zip') {
@@ -284,7 +582,7 @@ export default function Folder({ data: _data }: { data?: Agent }) {
         downloadByBrowser(file.path);
         return;
       }
-      window.ipcRenderer.invoke('reveal-in-folder', file.path);
+      ipcRenderer?.invoke('reveal-in-folder', file.path);
       return;
     }
     // Don't open folders in preview - they are handled by expand/collapse
@@ -297,17 +595,21 @@ export default function Folder({ data: _data }: { data?: Agent }) {
 
     // For PDF files, use data URL instead of custom protocol
     if (file.type === 'pdf') {
-      window.ipcRenderer
-        .invoke('read-file-dataurl', file.path)
-        .then((dataUrl: string) => {
-          setSelectedFile({ ...file, content: dataUrl });
-          chatStore.setSelectedFile(chatStore.activeTaskId as string, file);
-          setLoading(false);
-        })
-        .catch((error) => {
-          console.error('read-file-dataurl error:', error);
-          setLoading(false);
-        });
+      if (ipcRenderer) {
+        ipcRenderer
+          .invoke('read-file-dataurl', file.path)
+          .then((dataUrl: string) => {
+            setSelectedFile({ ...file, content: dataUrl });
+            chatStore.setSelectedFile(chatStore.activeTaskId as string, file);
+            setLoading(false);
+          })
+          .catch((error: unknown) => {
+            console.error('read-file-dataurl error:', error);
+            setLoading(false);
+          });
+      } else {
+        setLoading(false);
+      }
       return;
     }
 
@@ -320,17 +622,21 @@ export default function Folder({ data: _data }: { data?: Agent }) {
     }
 
     // all other files call open-file interface, the backend handles download and parsing
-    window.ipcRenderer
-      .invoke('open-file', file.type, file.path, isShowSourceCode)
-      .then((res) => {
-        setSelectedFile({ ...file, content: res });
-        chatStore.setSelectedFile(chatStore.activeTaskId as string, file);
-        setLoading(false);
-      })
-      .catch((error) => {
-        console.error('open-file error:', error);
-        setLoading(false);
-      });
+    if (ipcRenderer) {
+      ipcRenderer
+        .invoke('open-file', file.type, file.path, isShowSourceCode)
+        .then((res: string) => {
+          setSelectedFile({ ...file, content: res });
+          chatStore.setSelectedFile(chatStore.activeTaskId as string, file);
+          setLoading(false);
+        })
+        .catch((error: unknown) => {
+          console.error('open-file error:', error);
+          setLoading(false);
+        });
+    } else {
+      setLoading(false);
+    }
   };
 
   const isShowSourceCodeChange = () => {
@@ -411,13 +717,44 @@ export default function Folder({ data: _data }: { data?: Agent }) {
     setFileTree({ name: 'root', path: '', children: [], isFolder: true });
     setFileGroups([{ folder: 'Reports', files: [] }]);
     setExpandedFolders(new Set());
+    priorFilePathsSnapshotRef.current = new Set();
+    setNewFilePathsAccumulated(new Set());
+    setFileTreeScope('all');
   }, [chatStore?.activeTaskId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadPath = async () => {
+      if (!authStore.email || !projectStore.activeProjectId) {
+        setWorkingFolderPath(null);
+        return;
+      }
+      if (typeof electronAPI?.getProjectFolderPath !== 'function') {
+        setWorkingFolderPath(null);
+        return;
+      }
+      try {
+        const folderPath = await electronAPI.getProjectFolderPath(
+          authStore.email,
+          projectStore.activeProjectId as string
+        );
+        if (!cancelled) setWorkingFolderPath(folderPath || null);
+      } catch {
+        if (!cancelled) setWorkingFolderPath(null);
+      }
+    };
+    void loadPath();
+    return () => {
+      cancelled = true;
+    };
+  }, [authStore.email, projectStore.activeProjectId, electronAPI]);
 
   useEffect(() => {
     if (!chatStore) return;
     const setFileList = async () => {
       let res = null;
-      res = await window.ipcRenderer.invoke(
+      if (!ipcRenderer) return;
+      res = await ipcRenderer.invoke(
         'get-project-file-list',
         authStore.email,
         projectStore.activeProjectId as string
@@ -447,6 +784,27 @@ export default function Folder({ data: _data }: { data?: Agent }) {
             };
           });
           tree = buildFileTree(res || []);
+        }
+      }
+      if (res && Array.isArray(res)) {
+        const currentPaths = pathsFromFileList(res);
+        const prior = priorFilePathsSnapshotRef.current;
+        const isFirstPopulate = prior.size === 0 && currentPaths.size > 0;
+        if (isFirstPopulate) {
+          priorFilePathsSnapshotRef.current = new Set(currentPaths);
+        } else {
+          const added = new Set<string>();
+          for (const p of currentPaths) {
+            if (!prior.has(p)) added.add(p);
+          }
+          priorFilePathsSnapshotRef.current = new Set(currentPaths);
+          if (added.size > 0) {
+            setNewFilePathsAccumulated((prev) => {
+              const next = new Set(prev);
+              for (const p of added) next.add(p);
+              return next;
+            });
+          }
         }
       }
       setFileTree(tree);
@@ -496,22 +854,36 @@ export default function Folder({ data: _data }: { data?: Agent }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedFilePath, fileGroups, isShowSourceCode, chatStore?.activeTaskId]);
 
+  const fileBreadcrumbSegments = useMemo(() => {
+    if (!selectedFile) return [];
+    const projectRootLabel = workingFolderPath
+      ? workingFolderBasename(workingFolderPath)
+      : t('chat.agent-folder');
+    return getFileBreadcrumbSegments(selectedFile, {
+      projectRootLabel,
+      remoteRootLabel: t('folder.file-path-remote-root', {
+        defaultValue: 'Remote',
+      }),
+    });
+  }, [selectedFile, workingFolderPath, t]);
+
   if (!chatStore) {
     return <div>Loading...</div>;
   }
 
-  const handleBack = () => {
+  const _handleBack = () => {
     chatStore.setActiveWorkspace(chatStore.activeTaskId as string, 'workflow');
   };
 
   const handleOpenInIDE = async (ide: 'vscode' | 'cursor' | 'system') => {
     try {
       if (!authStore.email || !projectStore.activeProjectId) return;
-      const folderPath = await window.electronAPI.getProjectFolderPath(
+      if (!electronAPI) return;
+      const folderPath = await electronAPI.getProjectFolderPath(
         authStore.email,
         projectStore.activeProjectId
       );
-      const result = await window.electronAPI.openInIDE(folderPath, ide);
+      const result = await electronAPI.openInIDE(folderPath, ide);
       if (!result.success) {
         toast.error(result.error || t('chat.failed-to-open-folder'));
       } else {
@@ -523,110 +895,179 @@ export default function Folder({ data: _data }: { data?: Agent }) {
     }
   };
 
+  const folderHeaderTitle = workingFolderPath
+    ? workingFolderBasename(workingFolderPath)
+    : t('chat.agent-folder');
+  const canOpenInExternalEditor =
+    electronAPI?.getProjectFolderPath && electronAPI?.openInIDE;
+
   return (
-    <div className="flex h-full w-full overflow-hidden">
-      {/* fileList */}
-      <div
-        className={`${
-          isCollapsed ? 'w-16' : 'w-64'
-        } flex flex-shrink-0 flex-col border-[0px] border-r !border-solid border-border-subtle-strong border-r-border-subtle transition-all duration-300 ease-in-out`}
-      >
-        {/* head */}
-        <div
-          className={`flex-shrink-0 border-b border-border-subtle py-2 ${
-            isCollapsed ? 'px-2' : 'pl-4 pr-2'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            {!isCollapsed && (
-              <div className="flex items-center gap-2">
-                <span className="text-body-base text-primary whitespace-nowrap font-bold">
-                  {t('chat.agent-folder')}
-                </span>
-              </div>
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      {/* header */}
+      <div className="gap-2 p-2 border-ds-border-neutral-subtle-default flex w-full shrink-0 items-center border-x-0 border-t-0 border-b-1 border-solid">
+        <div className="min-w-0 flex max-w-[min(20rem,45%)] items-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            buttonContent="icon-only"
+            aria-pressed={isFileSidebarOpen}
+            className="text-ds-icon-neutral-default-default shrink-0"
+            aria-label={
+              isFileSidebarOpen
+                ? t('chat.hide-file-sidebar', {
+                    defaultValue: 'Hide file sidebar',
+                  })
+                : t('chat.show-file-sidebar', {
+                    defaultValue: 'Show file sidebar',
+                  })
+            }
+            title={
+              isFileSidebarOpen
+                ? t('chat.hide-file-sidebar', {
+                    defaultValue: 'Hide file sidebar',
+                  })
+                : t('chat.show-file-sidebar', {
+                    defaultValue: 'Show file sidebar',
+                  })
+            }
+            onClick={() => setIsFileSidebarOpen((open) => !open)}
+          >
+            {isFileSidebarOpen ? (
+              <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            ) : (
+              <FolderIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
             )}
-            <div className="flex items-center">
-              {!isCollapsed &&
-                window.electronAPI?.getProjectFolderPath &&
-                window.electronAPI?.openInIDE && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title={t('chat.open-in-ide')}
-                      >
-                        <SquareTerminal className="h-5 w-5 text-icon-secondary" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      className="z-50 border-dropdown-border bg-dropdown-bg"
-                    >
-                      <DropdownMenuItem
-                        onClick={() => handleOpenInIDE('vscode')}
-                        className="cursor-pointer bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover"
-                      >
-                        {t('chat.open-in-vscode')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleOpenInIDE('cursor')}
-                        className="cursor-pointer bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover"
-                      >
-                        {t('chat.open-in-cursor')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleOpenInIDE('system')}
-                        className="cursor-pointer bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover"
-                      >
-                        {t('chat.open-in-file-manager')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsCollapsed(!isCollapsed)}
-                className={`${
-                  isCollapsed ? 'w-full' : ''
-                } flex items-center justify-center`}
-                title={isCollapsed ? t('chat.open') : t('chat.close')}
-              >
-                <ChevronsLeft
-                  className={`h-6 w-6 text-icon-secondary ${
-                    isCollapsed ? 'rotate-180' : ''
-                  } transition-transform ease-in-out`}
-                />
-              </Button>
-            </div>
-          </div>
+          </Button>
+          <span
+            className="text-ds-text-neutral-default-default text-body-sm min-w-0 font-semibold truncate leading-none"
+            title={workingFolderPath ?? undefined}
+          >
+            {folderHeaderTitle}
+          </span>
         </div>
-
-        {/* Search Input*/}
-        {!isCollapsed && (
-          <div className="flex-shrink-0 border-b border-border-subtle px-2">
-            <div className="relative">
-              <Search className="text-primary absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 transform" />
-              <input
-                type="text"
-                placeholder={t('chat.search')}
-                className="w-full rounded-md border border-solid border-border-subtle py-2 pl-9 pr-2 text-sm focus:outline-none focus:ring-2 focus:ring-text-link"
-              />
-            </div>
+        <div className="min-w-0 gap-2 ml-auto flex items-center">
+          <div className="h-7 w-32 max-w-xs rounded-lg relative min-w-[10rem] shrink-0">
+            <Search className="text-ds-text-brand-default-default left-2 h-3.5 w-3.5 pointer-events-none absolute top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={fileSearchQuery}
+              onChange={(e) => setFileSearchQuery(e.target.value)}
+              placeholder={t('chat.search')}
+              className="border-ds-border-neutral-subtle-default focus:ring-ds-ring-brand-default-focus h-7 rounded-lg py-0 pl-7 pr-2 text-sm w-full border border-solid leading-none focus:ring-2 focus:ring-offset-0 focus:outline-none"
+              aria-label={t('chat.search')}
+            />
           </div>
-        )}
+          {canOpenInExternalEditor && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  buttonContent="text"
+                  textWeight="semibold"
+                  tone="neutral"
+                >
+                  <SquareTerminal className="shrink-0" />
+                  {t('chat.open-in-ide')}
+                  <ChevronDown className="shrink-0 opacity-80" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="border-ds-border-neutral-default-default bg-ds-bg-neutral-strong-default z-50"
+              >
+                <DropdownMenuItem
+                  onClick={() => handleOpenInIDE('system')}
+                  className="bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover cursor-pointer"
+                >
+                  <FolderIcon className="size-4 shrink-0" aria-hidden />
+                  {t('chat.open-in-file-manager')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleOpenInIDE('cursor')}
+                  className="bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover cursor-pointer"
+                >
+                  <img
+                    src={cursorIcon}
+                    alt=""
+                    className="size-4 shrink-0"
+                    aria-hidden
+                  />
+                  {t('chat.open-in-cursor')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleOpenInIDE('vscode')}
+                  className="bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover cursor-pointer"
+                >
+                  <img
+                    src={vsCodeIcon}
+                    alt=""
+                    className="size-4 shrink-0"
+                    aria-hidden
+                  />
+                  {t('chat.open-in-vscode')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
 
-        {/* fileList */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {!isCollapsed ? (
-            <div className="p-2">
-              <div className="mb-2">
-                <div className="text-primary px-2 py-1 text-[10px] font-bold leading-4">
-                  {t('chat.files')}
-                </div>
+      <div className="min-h-0 flex flex-1 overflow-hidden">
+        {/* sidebar */}
+        {isFileSidebarOpen ? (
+          <div className="border-ds-border-neutral-subtle-default w-64 flex h-full flex-shrink-0 flex-col border-y-0 border-r border-l-0 border-solid">
+            <div className="px-1 h-8 flex items-center">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    buttonContent="text"
+                  >
+                    <span className="min-w-0 font-bold truncate text-left">
+                      {t('chat.files')}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="bottom"
+                  align="start"
+                  className="border-ds-border-neutral-default-default bg-ds-bg-neutral-strong-default z-50 min-w-[10rem]"
+                >
+                  <DropdownMenuRadioGroup
+                    value={fileTreeScope}
+                    onValueChange={(v) =>
+                      setFileTreeScope(v === 'new' ? 'new' : 'all')
+                    }
+                  >
+                    <DropdownMenuRadioItem
+                      value="all"
+                      className="bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover cursor-pointer"
+                    >
+                      {t('folder.files-scope-all', {
+                        defaultValue: 'All files',
+                      })}
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem
+                      value="new"
+                      className="bg-dropdown-item-bg-default hover:bg-dropdown-item-bg-hover cursor-pointer"
+                    >
+                      {t('folder.files-scope-new', {
+                        defaultValue: 'New files',
+                      })}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <div className="scrollbar-always-visible min-h-0 flex-1 overflow-y-auto">
+              <div className="pl-1.5 h-full">
                 <FileTree
-                  node={fileTree}
+                  node={sidebarFileTree}
                   selectedFile={selectedFile}
                   expandedFolders={expandedFolders}
                   onToggleFolder={toggleFolder}
@@ -637,40 +1078,14 @@ export default function Folder({ data: _data }: { data?: Agent }) {
                 />
               </div>
             </div>
-          ) : (
-            // Display simplified file icons when collapsed
-            <div className="space-y-2 p-2">
-              {fileGroups.map((group) =>
-                group.files.map((file) => (
-                  <button
-                    key={file.path}
-                    onClick={() => selectedFileChange(file, isShowSourceCode)}
-                    className={`flex w-full items-center justify-center rounded-md p-2 transition-colors hover:bg-fill-fill-primary-hover ${
-                      selectedFile?.name === file.name
-                        ? 'bg-surface-information text-text-information'
-                        : 'text-text-secondary'
-                    }`}
-                    title={file.name}
-                  >
-                    {file.icon ? (
-                      <file.icon className="h-4 w-4" />
-                    ) : (
-                      <FileText className="h-4 w-4" />
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+          </div>
+        ) : null}
 
-      {/* content */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* head */}
-        {selectedFile && (
-          <div className="flex-shrink-0 border-b border-border-subtle px-4 py-2">
-            <div className="flex h-[30px] items-center justify-between gap-2">
+        {/* content */}
+        <div className="min-w-0 bg-ds-bg-neutral-subtle-default flex flex-1 flex-col overflow-hidden">
+          {/* head */}
+          {selectedFile && (
+            <div className="pl-3 pr-2 h-8 gap-2 flex flex-shrink-0 items-center justify-between">
               <div
                 onClick={() => {
                   // if file is remote, don't call reveal-in-folder
@@ -678,118 +1093,147 @@ export default function Folder({ data: _data }: { data?: Agent }) {
                     downloadByBrowser(selectedFile.path);
                     return;
                   }
-                  window.ipcRenderer.invoke(
-                    'reveal-in-folder',
-                    selectedFile.path
-                  );
+                  ipcRenderer?.invoke('reveal-in-folder', selectedFile.path);
                 }}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden"
+                className="min-w-0 flex flex-1 cursor-pointer items-center overflow-hidden"
               >
-                <span className="text-primary block overflow-hidden text-ellipsis whitespace-nowrap text-[15px] font-medium leading-[22px]">
-                  {selectedFile.name}
-                </span>
-                <Button size="icon" variant="ghost">
-                  <Download className="h-4 w-4 text-icon-secondary" />
+                <nav
+                  className="text-ds-text-neutral-muted-default scrollbar-always-visible min-w-0 gap-1 text-body-sm flex max-w-full items-center overflow-x-auto"
+                  aria-label={t('folder.file-path-breadcrumb', {
+                    defaultValue: 'File path',
+                  })}
+                >
+                  {fileBreadcrumbSegments.map((segment, index) => {
+                    const isLast = index === fileBreadcrumbSegments.length - 1;
+                    return (
+                      <Fragment key={`${index}-${segment}`}>
+                        {index > 0 ? (
+                          <ChevronRight
+                            className="text-ds-icon-neutral-muted-default h-3.5 w-3.5 shrink-0"
+                            aria-hidden
+                          />
+                        ) : null}
+                        <span
+                          className={
+                            isLast
+                              ? 'text-ds-text-neutral-default-default font-bold shrink-0'
+                              : 'font-normal shrink-0'
+                          }
+                        >
+                          {segment}
+                        </span>
+                      </Fragment>
+                    );
+                  })}
+                </nav>
+              </div>
+              <div className="gap-0.5 flex flex-shrink-0 items-center">
+                <Button size="icon" variant="ghost" type="button">
+                  <Download className="h-4 w-4 text-ds-icon-neutral-muted-default" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => isShowSourceCodeChange()}
+                >
+                  <CodeXml className="h-4 w-4 text-ds-icon-neutral-muted-default" />
                 </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="flex-shrink-0"
-                onClick={() => isShowSourceCodeChange()}
-              >
-                <CodeXml className="h-4 w-4 text-icon-secondary" />
-              </Button>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* content */}
-        <div
-          className={`flex min-h-0 flex-1 flex-col ${selectedFile?.type === 'html' && !isShowSourceCode ? 'overflow-hidden' : 'scrollbar overflow-y-auto'}`}
-        >
+          {/* content */}
           <div
-            className={`flex min-h-full flex-col ${selectedFile?.type === 'html' && !isShowSourceCode ? '' : 'p-6'} file-viewer-content`}
+            className={`min-h-0 flex flex-1 flex-col ${
+              selectedFile?.type === 'html' && !isShowSourceCode
+                ? 'overflow-hidden'
+                : 'scrollbar-always-visible overflow-y-auto'
+            }`}
           >
-            {selectedFile ? (
-              !loading ? (
-                selectedFile.type === 'md' && !isShowSourceCode ? (
-                  <div className="prose prose-sm max-w-none">
-                    <MarkDown
-                      content={selectedFile.content || ''}
-                      enableTypewriter={false}
-                      contentBasePath={
-                        selectedFile.isRemote
-                          ? null
-                          : getDirPath(selectedFile.path)
-                      }
+            <div
+              className={`flex min-h-full flex-col ${selectedFile?.type === 'html' && !isShowSourceCode ? '' : 'pl-4 pr-2 py-2'} file-viewer-content`}
+            >
+              {selectedFile ? (
+                !loading ? (
+                  selectedFile.type === 'md' && !isShowSourceCode ? (
+                    <div className="prose prose-sm max-w-none">
+                      <MarkDown
+                        content={selectedFile.content || ''}
+                        enableTypewriter={false}
+                        contentBasePath={
+                          selectedFile.isRemote
+                            ? null
+                            : getDirPath(selectedFile.path)
+                        }
+                      />
+                    </div>
+                  ) : selectedFile.type === 'pdf' ? (
+                    <iframe
+                      src={selectedFile.content as string}
+                      className="h-full w-full border-0"
+                      title={selectedFile.name}
                     />
-                  </div>
-                ) : selectedFile.type === 'pdf' ? (
-                  <iframe
-                    src={selectedFile.content as string}
-                    className="h-full w-full border-0"
-                    title={selectedFile.name}
-                  />
-                ) : ['csv', 'doc', 'docx', 'pptx', 'xlsx'].includes(
-                    selectedFile.type
-                  ) ? (
-                  <FolderComponent selectedFile={selectedFile} />
-                ) : selectedFile.type === 'html' ? (
-                  isShowSourceCode ? (
-                    <>{selectedFile.content}</>
+                  ) : ['csv', 'doc', 'docx', 'pptx', 'xlsx'].includes(
+                      selectedFile.type
+                    ) ? (
+                    <FolderComponent selectedFile={selectedFile} />
+                  ) : selectedFile.type === 'html' ? (
+                    isShowSourceCode ? (
+                      <>{selectedFile.content}</>
+                    ) : (
+                      <HtmlRenderer
+                        selectedFile={selectedFile}
+                        projectFiles={fileGroups[0]?.files || []}
+                      />
+                    )
+                  ) : selectedFile.type === 'zip' ? (
+                    <div className="text-ds-text-neutral-muted-default flex h-full w-full items-center justify-center">
+                      <div className="text-center">
+                        <FileText className="mb-4 h-12 w-12 text-ds-text-neutral-muted-default mx-auto" />
+                        <p className="text-sm">
+                          {t('folder.zip-file-is-not-supported-yet')}
+                        </p>
+                      </div>
+                    </div>
+                  ) : isAudioFile(selectedFile) ? (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <AudioLoader selectedFile={selectedFile} />
+                    </div>
+                  ) : isVideoFile(selectedFile) ? (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <VideoLoader selectedFile={selectedFile} />
+                    </div>
+                  ) : isImageFile(selectedFile) ? (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <ImageLoader selectedFile={selectedFile} />
+                    </div>
                   ) : (
-                    <HtmlRenderer
-                      selectedFile={selectedFile}
-                      projectFiles={fileGroups[0]?.files || []}
-                    />
+                    <pre className="font-mono text-sm text-ds-text-neutral-default-default overflow-auto break-words whitespace-pre-wrap">
+                      {selectedFile.content}
+                    </pre>
                   )
-                ) : selectedFile.type === 'zip' ? (
-                  <div className="flex h-full items-center justify-center text-text-secondary">
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
                     <div className="text-center">
-                      <FileText className="mx-auto mb-4 h-12 w-12 text-text-tertiary" />
-                      <p className="text-sm">
-                        {t('folder.zip-file-is-not-supported-yet')}
+                      <div className="mb-4 h-8 w-8 animate-spin mx-auto rounded-full"></div>
+                      <p className="text-body-sm text-ds-text-neutral-muted-default">
+                        {t('chat.loading')}
                       </p>
                     </div>
                   </div>
-                ) : isAudioFile(selectedFile) ? (
-                  <div className="flex h-full items-center justify-center">
-                    <AudioLoader selectedFile={selectedFile} />
-                  </div>
-                ) : isVideoFile(selectedFile) ? (
-                  <div className="flex h-full items-center justify-center">
-                    <VideoLoader selectedFile={selectedFile} />
-                  </div>
-                ) : isImageFile(selectedFile) ? (
-                  <div className="flex h-full items-center justify-center">
-                    <ImageLoader selectedFile={selectedFile} />
-                  </div>
-                ) : (
-                  <pre className="overflow-auto whitespace-pre-wrap break-words font-mono text-sm text-text-primary">
-                    {selectedFile.content}
-                  </pre>
                 )
               ) : (
-                <div className="flex h-full items-center justify-center">
+                <div className="text-ds-text-neutral-muted-default flex h-full w-full flex-1 items-center justify-center">
                   <div className="text-center">
-                    <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-b-2 border-blue-600"></div>
-                    <p className="text-sm text-text-secondary">
-                      {t('chat.loading')}
+                    <FileText className="mb-4 h-12 w-12 text-ds-text-neutral-muted-default mx-auto" />
+                    <p className="text-sm">
+                      {t('chat.select-a-file-to-view-its-contents')}
                     </p>
                   </div>
                 </div>
-              )
-            ) : (
-              <div className="flex flex-1 items-center justify-center text-text-secondary">
-                <div className="text-center">
-                  <FileText className="mx-auto mb-4 h-12 w-12 text-text-tertiary" />
-                  <p className="text-sm">
-                    {t('chat.select-a-file-to-view-its-contents')}
-                  </p>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -874,8 +1318,8 @@ function AudioLoader({ selectedFile }: { selectedFile: FileInfo }) {
   }, [selectedFile]);
 
   return (
-    <div className="flex w-full flex-col items-center gap-4 px-8">
-      <p className="text-sm font-medium text-text-primary">
+    <div className="gap-4 px-8 flex w-full flex-col items-center">
+      <p className="text-sm font-medium text-ds-text-neutral-default-default">
         {selectedFile.name}
       </p>
       <audio
@@ -975,6 +1419,9 @@ function HtmlRenderer({
 }) {
   const [processedHtml, setProcessedHtml] = useState<string>('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const host = useHost();
+  const ipcRenderer = host?.ipcRenderer;
+  const electronAPI = host?.electronAPI;
 
   useEffect(() => {
     const processHtml = async () => {
@@ -1081,9 +1528,11 @@ function HtmlRenderer({
           const imagePath = joinPath(htmlDir, src);
 
           try {
+            if (!electronAPI?.readFileAsDataUrl) {
+              return { original: imgTag, processed: imgTag };
+            }
             // Read image as data URL
-            const dataUrl =
-              await window.electronAPI.readFileAsDataUrl(imagePath);
+            const dataUrl = await electronAPI.readFileAsDataUrl(imagePath);
 
             // Replace src with data URL
             const newAttributes = attributes.replace(
@@ -1117,12 +1566,9 @@ function HtmlRenderer({
       // Load and inject CSS files, replacing external link tags
       for (const cssFile of cssFiles) {
         try {
-          const cssContent = await window.ipcRenderer.invoke(
-            'open-file',
-            'css',
-            cssFile.path,
-            false
-          );
+          const cssContent = ipcRenderer
+            ? await ipcRenderer.invoke('open-file', 'css', cssFile.path, false)
+            : null;
           if (cssContent) {
             const styleTag = `<style data-source="${cssFile.name}">${cssContent}</style>`;
 
@@ -1157,12 +1603,9 @@ function HtmlRenderer({
       // Load JS files content and replace external script tags
       for (const jsFile of jsFiles) {
         try {
-          const jsContent = await window.ipcRenderer.invoke(
-            'open-file',
-            'js',
-            jsFile.path,
-            false
-          );
+          const jsContent = ipcRenderer
+            ? await ipcRenderer.invoke('open-file', 'js', jsFile.path, false)
+            : null;
           if (jsContent) {
             // Replace external script tag with inline script
             const scriptRegex = new RegExp(
@@ -1195,7 +1638,7 @@ function HtmlRenderer({
     };
 
     processHtml();
-  }, [selectedFile, projectFiles]);
+  }, [selectedFile, projectFiles, ipcRenderer, electronAPI]);
 
   // Zoom state and controls
   const [zoom, setZoom] = useState(100);
@@ -1225,7 +1668,7 @@ function HtmlRenderer({
 
       {/* Content area with zoom */}
       <div
-        className="min-h-0 flex-1 overflow-hidden bg-code-surface"
+        className="min-h-0 bg-code-surface flex-1 overflow-hidden"
         onWheel={handleWheel}
       >
         <div
